@@ -54,10 +54,11 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
 - A file's change time is now part of what tells the router it changed. A path in the Nix store
   keeps one modification time, so a roster written where a collected store path's inode number was
   reused, with the same size, read as unchanged in a running Pi.
-- A new `/goal` or `/sisyphus` draft now uses SUPER for its initial prompt and user messages
-  delivered while drafting, including steers, across the router's virtual models. The goal-x tag
-  previously covered only the first idle prompt on `smart-router/auto`; later replies were classified
-  normally. A draft now tries tiers from highest to lowest before the scope-wide spare. An absent
+- A new `/goal` or `/sisyphus` draft tries the highest usable tier on untagged and `#super`
+  messages, including steers. An explicit `#low`, `#medium` or `#high` on idle input takes the
+  ordinary tagged route through that turn's continuations; a fresh untagged message returns to
+  draft routing. The same applies to command starts when Goal X forwards the tag. A draft without
+  a lower tag tries every ranked tier before the scope-wide spare. An absent
   SUPER is silent; a configured but unusable SUPER gives one advisory with the reason and actual
   fallback. Scope and local restrictions still apply. Direct commands create goals without a model
   request; their continuations route normally.

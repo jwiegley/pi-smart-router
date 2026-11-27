@@ -2729,15 +2729,22 @@ test("goal-x command protocol: guided drafts use SUPER, direct creation has no m
       api.registerCommand("goal-cancel", { handler: async () => { api.appendEntry("pi-goal-draft", { version: 1, mode: "goal", startedAt: "goal", clearedAt: "now" }); } });
     },
   };
-  const pi = await world.start({ extensions: [extension] });
+  writeFileSync(join(world.cwd, "draft-notes.txt"), "offline draft fixture\n");
+  const codex = world.faux("openai-codex-2");
+  const pi = await world.start({ extensions: [extension], tools: ["read"] });
   for (const mode of ["goal", "sisyphus"] as const) {
     const prior = pi.assistants().length;
     await pi.prompt(`/${mode} make a plan`);
     await until(() => pi.assistants().length > prior, 5_000, "draft response");
     await pi.session.waitForIdle();
     assert.equal(answered(pi), PERSONAL.super);
+    const from = codex.calls.length;
+    codex.respond(...readsThenAnswer(["draft-notes.txt"]));
     await pi.prompt("yes #low");
-    assert.equal(answered(pi), PERSONAL.super);
+    assert.deepEqual(codex.calls.slice(from).map((call) => call.ref), [PERSONAL.low, PERSONAL.low], "tagged prompt and tool result");
+    assert.equal(answered(pi), PERSONAL.low);
+    await pi.prompt("yes");
+    assert.equal(answered(pi), PERSONAL.super, "a fresh untagged reply returns to the draft default");
     await pi.prompt("/goal-cancel");
     await pi.prompt("ordinary #low");
     assert.equal(answered(pi), PERSONAL.low);

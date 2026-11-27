@@ -2172,7 +2172,7 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
   };
 
   for (const mode of ["goal", "sisyphus"] as const) {
-    test(`${mode}: initial draft and replies use SUPER until the draft is cleared`, async (t) => {
+    test(`${mode}: a lower tag overrides just its own draft turn`, async (t) => {
       const loaded = await hera(t);
       loaded.runtime.answer = async () => jevAnswer(LOW);
       draft(loaded, mode);
@@ -2182,6 +2182,10 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
       assert.equal(recordOf(loaded)?.pendingLevel?.level.source, "goal");
       await finish(loaded, ASTRA);
       await say(loaded, "yes #low");
+      assert.equal(await runPrompt(loaded, "yes"), LUNA);
+      assert.equal(recordOf(loaded)?.pendingLevel?.level.source, "tag");
+      await finish(loaded, LUNA);
+      await say(loaded, "yes");
       assert.equal(await runPrompt(loaded, "yes"), ASTRA);
       await finish(loaded, ASTRA);
       draft(loaded, mode, true);
@@ -2190,6 +2194,41 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
       await finish(loaded, LUNA);
     });
   }
+
+  for (const [selection, refs] of [
+    ["personal", { low: LUNA, medium: TERRA, high: SOL }],
+    ["work", { low: WORK_LUNA, medium: WORK_TERRA, high: WORK_SOL }],
+  ] as const) {
+    for (const tier of ["low", "medium", "high"] as const) {
+      test(`a forwarded #${tier} draft start stays on its ${selection} tier through continuation`, async (t) => {
+        const loaded = await hera(t, { select: selection });
+        draft(loaded, "goal");
+        const prompt = "[GOAL CONFIRMATION focus=goal]\nDraft this goal";
+        const transformed = await say(loaded, `${prompt}\n#${tier}`, { source: "extension" });
+        assert.deepEqual(transformed[0], { action: "transform", text: prompt });
+        const signal = loaded.session.startRun();
+        await loaded.host.emit("before_agent_start", { messageType: "user", prompt });
+        await loaded.host.emit("message_end", { message: { role: "user", content: [{ type: "text", text: prompt }], timestamp: NOW } });
+        for (const reason of ["user", "continuation"] as const) {
+          assert.equal(routed(loaded.runtime.route(selection, request(reason, { signal }))), refs[tier]);
+          assert.equal(recordOf(loaded)?.runTier, tier);
+          assert.equal(recordOf(loaded)?.pendingLevel?.level.source, "tag");
+        }
+        await finish(loaded, refs[tier]);
+      });
+    }
+  }
+
+  test("a tagged work tier lost before delivery refuses rather than taking work SUPER or the personal tier", async (t) => {
+    const loaded = await hera(t, { select: "work" });
+    draft(loaded, "goal");
+    await say(loaded, "ship #medium");
+    loaded.runtime.catalog.unavailable.add(WORK_TERRA);
+    const signal = loaded.session.startRun();
+    await loaded.host.emit("before_agent_start", { messageType: "user", prompt: "ship" });
+    assert.throws(() => loaded.runtime.route("work", request("user", { signal })), /no model can take this request/);
+    assert.equal(recordOf(loaded)?.runPick, undefined);
+  });
 
   for (const mode of ["goal", "sisyphus"] as const) {
     for (const selection of ["auto", "work", "personal", "local"] as const) {
@@ -2250,7 +2289,8 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
     await loaded.host.emit("before_agent_start", { messageType: "user", prompt: "ordinary" });
     assert.equal(routed(loaded.runtime.route("auto", request("user", { signal }))), LUNA);
     draft(loaded, "goal");
-    await say(loaded, "[GOAL CONFIRMATION focus=goal]", { source: "extension" });
+    const busy = await say(loaded, "[GOAL CONFIRMATION focus=goal] #medium", { source: "extension" });
+    assert.deepEqual(busy[0], { action: "transform", text: "[GOAL CONFIRMATION focus=goal]" });
     await loaded.host.emit("message_end", { message: { role: "user", content: [{ type: "text", text: "rewritten draft message" }], timestamp: NOW } });
     assert.equal(routed(loaded.runtime.route("auto", request("continuation", { signal }))), ASTRA);
     draft(loaded, "goal", true);
@@ -2274,7 +2314,7 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
   test("work scope uses only work SUPER; an un-tiered local selection routes silently", async (t) => {
     const work = await hera(t, { id: "work-draft", select: "work" });
     draft(work, "goal");
-    await say(work, "yes #low");
+    await say(work, "yes #super");
     const workSignal = work.session.startRun();
     await work.host.emit("before_agent_start", { messageType: "user", prompt: "yes" });
     assert.equal(routed(work.runtime.route("work", request("user", { signal: workSignal }))), WORK_ASTRA);
@@ -2317,7 +2357,7 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
     draft(loaded, "goal");
     for (const [tier, expected] of [["super", SOL], ["high", TERRA], ["medium", LUNA], ["low", spare]] as const) {
       for (const ref of value.roles.find((entry: { name: string }) => entry.name === tier).models) runtime.catalog.unavailable.add(ref);
-      await say(loaded, "hello #super");
+      await say(loaded, "hello");
       assert.equal(await runPrompt(loaded, "hello"), expected);
       if (expected === spare) {
         assert.equal(recordOf(loaded)?.runTier, undefined);
@@ -2375,13 +2415,15 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
     await assert.rejects(runPrompt(loaded, "ordinary"), /no model can take this request/);
   });
 
-  test("a prompt queued before a draft and delivered during it uses SUPER", async (t) => {
-    const loaded = await hera(t);
-    await say(loaded, "ordinary #low");
-    draft(loaded, "goal");
-    assert.equal(await runPrompt(loaded, "ordinary"), ASTRA);
-    await finish(loaded, ASTRA);
-  });
+  for (const [suffix, expected] of [["", ASTRA], [" #low", LUNA]] as const) {
+    test(`a prompt queued before drafting takes ${suffix.trim() || "the draft default"} at delivery`, async (t) => {
+      const loaded = await hera(t);
+      await say(loaded, `ordinary${suffix}`);
+      draft(loaded, "goal");
+      assert.equal(await runPrompt(loaded, "ordinary"), expected);
+      await finish(loaded, expected);
+    });
+  }
 
   test("canceling a queued draft before delivery prevents the override", async (t) => {
     const loaded = await hera(t);

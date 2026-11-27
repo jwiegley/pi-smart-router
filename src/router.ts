@@ -167,7 +167,7 @@ export interface Session extends SessionRecord {
   planDigest: string | undefined;
   /** How many idle messages the router passed since the latest prompt's run started. */
   inputsSinceRun: number;
-  /** A user message in this run belongs to an active goal draft. */
+  /** The active draft whose highest usable tier applies to this user delivery and its continuations. */
   goalRun: string | undefined;
   /** Draft identity already advised of a downgrade. Many requests may belong to one draft. */
   warnedDraft: string | undefined;
@@ -981,7 +981,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
     const reused = tagged === undefined && event.source === "extension" && previous?.digest === digest && (previous.level.goal !== true || draft !== undefined) ? previous.level : undefined;
     const scope = scopeOf(ctx);
     const blocked = value !== undefined && id !== undefined && refusalFor(id, value, ctx) !== undefined;
-    const goal = !blocked && id !== undefined && value !== undefined && draft !== undefined;
+    const goal = !blocked && id !== undefined && value !== undefined && draft !== undefined && (tier === undefined || tier === "super");
     const ask = blocked ? undefined : jevAsk({
       idle: ctx.isIdle(),
       selection: id,
@@ -1284,8 +1284,13 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
       const { runTier: from, escalated } = record;
       // A request that is routed is no recovery: an offer Pi did not use is dropped.
       record.recoveryPick = undefined;
-      const drafting = record.goalRun !== undefined && record.goalRun === activeGoalDraft(ctx.sessionManager);
       const plan = record.plan;
+      // A matched lower tag takes the ordinary route for this turn, including tool continuations.
+      // A later user delivery can start draft routing again; busy input never made a tagged plan.
+      if (record.goalRun !== undefined && request.reason === "user" && plan?.level?.source === "tag" && plan.level.need !== "super" && planApplies(plan, id, input.rc)) {
+        record.goalRun = undefined;
+      }
+      const drafting = record.goalRun !== undefined && record.goalRun === activeGoalDraft(ctx.sessionManager);
       const latest = drafting ? request.messages.at(-1) : undefined;
       const goal = drafting && request.reason !== "retry" ? goalDraftChoice(input.rc, record.last, input.compaction,
         latest?.role === "user" ? estimateTokens(latest) : request.reason === "user" ? plan?.draft?.promptTokens ?? 0 : 0) : undefined;
