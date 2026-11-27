@@ -33,10 +33,10 @@ answered, and Pi's footer shows it.
   the role's declared fallback, one hop and no further. Without a declared fallback the request is
   refused.
 - **Levels and scopes.** With a version 2 roster, `smart-router/auto` sends each run to one of four
-  levels, LOW, MEDIUM, HIGH or SUPER, in the session's scope, personal or work. A goal draft takes
-  SUPER; otherwise a trailing tag such as `#high` sets the level, or the prompt's demand does: the
-  judgment of Jev, TypeSafe AI's decision model, which the router asks through Pi, weighed together
-  with upstream's heuristics.
+  levels, LOW, MEDIUM, HIGH or SUPER, in the session's scope, personal or work. A guided goal draft
+  tries the highest usable tier unless its idle message carries a lower tag such as `#high`. Outside
+  a draft, a trailing tag sets the level, or the prompt's demand does: the judgment of Jev,
+  TypeSafe AI's decision model, weighed together with upstream's heuristics.
   Among the models good enough for that level, the run goes to the one the coming work costs least
   on, counting what each has in its prompt cache, and a session leaves its model only when that
   saves more than a margin. In a work session `smart-router/auto` may use work-bound Codex or
@@ -971,24 +971,32 @@ floor and cost picks above it: cost never takes a run below the level it needs.
 
 The first rule that applies decides it:
 
-1. **A goal draft:** while pi-goal-x is drafting a new `/goal` or `/sisyphus`, its initial message
-   and user messages delivered during it use SUPER, even if queued earlier or rewritten, ahead of
-   tags, demand and cost. The router reads the draft's
-   branch-local lifecycle entry, not its topic. Confirmation or `/goal-cancel` ends the override;
-   a custom-message run and another session do not inherit it. A goal tweak is not a new draft.
-   `/goal-direct` and `/sisyphus-direct` create their goals without a model request; their subsequent
-   continuations use normal routing. This applies only when a smart-router virtual model is selected.
-   On a tiered roster, drafts try SUPER, HIGH, MEDIUM and LOW in order, within the selected scope.
-   Each level tries its own models and any explicitly assigned local fallback. The scope-wide chain
-   is unranked and tried only after all levels. If SUPER has no models configured, a lower choice is
-   silent. If configured SUPER models cannot serve the draft, one advisory gives the reason and
-   the selected tier, or the spare's role. Untiered local and version 1 selections keep their normal
-   route without a tier warning. Local stays local; when no allowed model can serve, the router refuses.
-2. **A tag:** the message's last whitespace-separated word, in any case, when it is `#super`,
+1. **A tag:** the message's last whitespace-separated word, in any case, when it is `#super`,
    `#high`, `#medium` or `#low`, or `#s`, `#h`, `#m` or `#l`. The router removes it before any
-   model sees the text. Outside a goal draft a tag wins, at once, up or down: no guard raises it,
-   and the cost rule does not price it, so the run takes the tagged level's first available model.
-   `#high.`, `#hashtag` and `fix issue #12` are not tags.
+   model sees the text. On idle input the tag sets the level without demand or cost. During a goal
+   draft, for example, `yes #low` takes the ordinary LOW route, including for tool continuations
+   of that turn. If neither the tier nor its permitted fallback can serve, the router refuses
+   rather than trying draft SUPER. The ordinary size rules still apply when compaction is off.
+   A fresh untagged draft message does not inherit the tag. Tags typed while busy are still
+   stripped and ignored. `#high.`, `#hashtag` and `fix issue #12` are not tags.
+
+   A command-start tag such as `/goal plan the migration #low` must reach the router as the last
+   word of the message Goal X sends. Goal X at `c533e5ec` sends `#super` on idle starts; the
+   router does not search the goal topic for a lower tag. During a draft, `#super` requests the
+   highest usable tier under rule 2 rather than requiring SUPER alone.
+2. **A goal draft:** while pi-goal-x is drafting a new `/goal` or `/sisyphus`, an untagged or
+   `#super` message tries SUPER, HIGH, MEDIUM and LOW in order within the selected scope. This
+   applies at delivery, even when the message was queued earlier or rewritten. Each tier tries its
+   own models and any explicitly assigned local fallback before the next tier. The scope-wide
+   chain is unranked and tried last. An absent SUPER is silent; if configured SUPER models cannot
+   serve, one advisory gives the reason and the chosen tier or spare role.
+
+   The router reads the branch-local lifecycle entry, not the topic. Confirmation or `/goal-cancel`
+   ends draft routing; a custom-message run and another session do not inherit it. A goal tweak is
+   not a new draft. `/goal-direct` and `/sisyphus-direct` create goals without a model request;
+   their continuations route normally. Only smart-router virtual models apply this rule.
+   Untiered local and version 1 selections keep their normal route without a tier warning. Local
+   stays local; when no allowed model can serve, the router refuses.
 3. **The demand**, a number from 0 (LOW) to 3 (SUPER) that weighs Jev's judgment together with
    upstream's heuristics, after the guards below.
 
