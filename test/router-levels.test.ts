@@ -2219,6 +2219,29 @@ describe("goal-x guided drafts (simulated lifecycle entries)", () => {
     }
   }
 
+  for (const [selection, tagged, untagged] of [["personal", SOL, ASTRA], ["work", WORK_SOL, WORK_ASTRA]] as const) {
+    test(`${selection}: a draft resend keeps its lower tag, while a fresh untagged input uses the draft default`, async (t) => {
+      const loaded = await hera(t, { select: selection });
+      draft(loaded, "goal");
+      const run = async () => {
+        const signal = loaded.session.startRun();
+        await loaded.host.emit("before_agent_start", { messageType: "user", prompt: "go ahead" });
+        return routed(loaded.runtime.route(selection, request("user", { signal })));
+      };
+      await say(loaded, "go ahead #high");
+      assert.equal(await run(), tagged);
+      await finish(loaded, tagged, { stopReason: "error", errorMessage: "terminated" });
+      const before = calls(loaded);
+      await say(loaded, "go ahead", { source: "extension" });
+      assert.deepEqual([recordOf(loaded)?.plan?.level?.need, recordOf(loaded)?.plan?.level?.source], ["high", "tag"]);
+      assert.equal(calls(loaded), before, "resending does not ask Jev again");
+      assert.equal(await run(), tagged);
+      await finish(loaded, tagged);
+      await say(loaded, "go ahead");
+      assert.equal(await run(), untagged);
+      await finish(loaded, untagged);
+    });
+  }
   test("a tagged work tier lost before delivery refuses rather than taking work SUPER or the personal tier", async (t) => {
     const loaded = await hera(t, { select: "work" });
     draft(loaded, "goal");

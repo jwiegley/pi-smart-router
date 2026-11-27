@@ -981,7 +981,9 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
     const reused = tagged === undefined && event.source === "extension" && previous?.digest === digest && (previous.level.goal !== true || draft !== undefined) ? previous.level : undefined;
     const scope = scopeOf(ctx);
     const blocked = value !== undefined && id !== undefined && refusalFor(id, value, ctx) !== undefined;
-    const goal = !blocked && id !== undefined && value !== undefined && draft !== undefined && (tier === undefined || tier === "super");
+    // A resend retains its message's tag, including while a goal draft is active.
+    const draftTag = tier ?? reused?.tag;
+    const goal = !blocked && id !== undefined && value !== undefined && draft !== undefined && (draftTag === undefined || draftTag === "super");
     const ask = blocked ? undefined : jevAsk({
       idle: ctx.isIdle(),
       selection: id,
