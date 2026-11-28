@@ -32,7 +32,7 @@ import type { TestContext } from "node:test";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import { createBashToolDefinition, estimateTokens, SessionManager } from "@earendil-works/pi-coding-agent";
-import type { InlineExtension } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, InlineExtension } from "@earendil-works/pi-coding-agent";
 
 import type { RoutingRegistry } from "../src/cache-optimizer.ts";
 import { ENV_PERSONAL_ONLY, ENV_SCOPE, LEVEL_ENTRY, LEVEL_KEY, ROUTING_REGISTRY_KEY, SCOPE_ENTRY, SLOT_KEY, VIRTUAL_IDS } from "../src/constants.ts";
@@ -40,6 +40,7 @@ import { runCost } from "../src/cost.ts";
 import type { Rates, Workload } from "../src/cost.ts";
 import type { Owner, Slot } from "../src/owners.ts";
 import type { Limits, Router } from "../src/router.ts";
+import { sessionScope } from "../src/scope-query.ts";
 import type { SurvivalTable } from "../src/settings.ts";
 import { TIERS } from "../src/tiers.ts";
 import type { Tier } from "../src/tiers.ts";
@@ -599,7 +600,11 @@ test("22. before_provider_headers and before_provider_request resolve, through t
 test("23. /reload and /new leave one registered adapter, one owner per live session, and no per-session state", TIMEOUT, async (t) => {
   // A new session starts on the settings default, which John may point at the router (design §9).
   const world = new World(t, { settings: { ...BASE_SETTINGS, defaultProvider: "smart-router", defaultModel: "auto" } });
-  const pi = await world.start({ persisted: true, select: "smart-router/auto" });
+  let observerContext: ExtensionContext | undefined;
+  const observer: InlineExtension = { name: "scope-query-observer", factory: (host) => {
+    host.on("session_start", (_event, ctx) => { observerContext = ctx; });
+  } };
+  const pi = await world.start({ persisted: true, select: "smart-router/auto", extensions: [observer] });
   await pi.prompt(PROMPTS.plain);
   const store = globalThis as Record<symbol, unknown>;
   const slot = store[Symbol.for(SLOT_KEY)] as Slot;
@@ -616,11 +621,19 @@ test("23. /reload and /new leave one registered adapter, one owner per live sess
 
   const first = owners();
   assert.equal(first.length, 1);
+  const beforeReload = observerContext;
+  assert.ok(beforeReload !== undefined);
+  assert.equal(beforeReload.sessionManager, first[0]?.ctx.sessionManager, "separate extensions share this session manager");
+  assert.deepEqual(sessionScope(beforeReload), { kind: "ok", scope: "personal", source: "default" });
   const sessionId = pi.sessionId;
   assert.ok(records(first[0], sessionId) !== undefined);
   await pi.session.reload();
   assert.equal(owners().length, 1);
   assert.notEqual(owners()[0], first[0], "the reloaded router joined in its own name");
+  assert.equal(sessionScope(beforeReload).kind, "unreadable", "the old extension context is stale");
+  assert.ok(observerContext !== undefined && observerContext !== beforeReload);
+  assert.equal(observerContext.sessionManager, owners()[0]?.ctx.sessionManager);
+  assert.deepEqual(sessionScope(observerContext), { kind: "ok", scope: "personal", source: "default" });
   assert.equal(records(first[0], sessionId), undefined, "the unloaded instance kept no session state");
   assert.ok(slot.adapter !== undefined && registry.getRouter("smart-router") === slot.adapter.adapter, "one adapter, the slot's");
   await answers();
@@ -630,6 +643,9 @@ test("23. /reload and /new leave one registered adapter, one owner per live sess
   assert.notEqual(pi.sessionId, sessionId);
   assert.equal(pi.selection(), "smart-router/auto");
   assert.deepEqual(owners().map((owner) => owner.sessionId), [pi.sessionId], "one owner, the new session");
+  assert.ok(observerContext !== undefined);
+  assert.equal(observerContext.sessionManager, owners()[0]?.ctx.sessionManager);
+  assert.deepEqual(sessionScope(observerContext), { kind: "ok", scope: "personal", source: "default" });
   assert.equal(records(reloaded, sessionId), undefined);
   assert.ok(slot.adapter !== undefined && registry.getRouter("smart-router") === slot.adapter.adapter);
   await answers();

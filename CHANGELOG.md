@@ -9,6 +9,10 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
 
 ### Added
 
+- **Per-session scope query.** `src/scope-query.ts` exports `sessionScope(ctx)` for an extension
+  sharing the Pi process. It reads the unique live router owner for that session and returns its
+  current scope or `unreadable`; it never substitutes personal when the owner cannot be identified.
+  Consumers decide whether to use it and must handle an unreadable scope themselves.
 - **Named accounts.** Pi can give every account of a service a provider of its own (`accountOf` in
   its `models.json`: `openai-codex-j`, `openrouter-p`). A version 2 roster binds any such provider
   by its id, with `scope` alone and no label, and a keyed provider can be bound too. The scope

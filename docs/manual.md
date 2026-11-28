@@ -1883,6 +1883,14 @@ elsewhere, the latch included:
   commands, which run before the router sees the input.
 - **Turns sent before the session was in work scope**, and processes outside Pi.
 
+An extension that chooses to respect the router's scope can import `sessionScope(ctx)` from the
+packaged `src/scope-query.ts`. The query finds the unique live router owner matching both the
+session ID and session manager, and returns its current `personal` or `work` scope. When no unique
+matching live owner exists, or the query fails, it returns `unreadable`, not a guessed scope. Query
+at the time of use and handle an unreadable result without sending; a cached answer cannot follow
+scope changes.
+The query supplies information only: it does not route or block another extension's requests.
+
 ### Limits and rollout
 
 - A scope set by an entry reaches what goes through its session: the default goal-x auditor routes
@@ -2106,7 +2114,9 @@ next answer. A replay can therefore raise the deep-session floor where the route
 - **pi-idle-check and hashline** key per-model settings on `smart-router/*`; configure them for those
   ids as you would for the models behind them. pi-idle-check's resend of a message keeps the level
   its tag or its demand gave it.
-- **pi-warden** aggregates statistics under the virtual id. Its judge is independent of the router.
+- **pi-warden** aggregates statistics under the virtual id. Its judge is independent of the router;
+  an integration may query the current scope as described above, but the router does not enforce
+  what that judge sends.
 - **pi-btw** starts a runtime of its own without the router and probably refuses under
   `smart-router/*`.
 

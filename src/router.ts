@@ -1279,6 +1279,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
   };
 
   const api: Router = {
+    scopeForSession: scopeOf,
     routeOwned: (id, request, ctx) => {
       const input = prepare(id, request, ctx);
       const record = recordOf(ctx.sessionManager.getSessionId());
