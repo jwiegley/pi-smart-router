@@ -2,7 +2,7 @@
 // shipped surface: index.ts, src/**/*.ts, README.md, LICENSE and package.json. Test-only; never
 // shipped. The input is checked strictly, so a failed `npm pack` (no output, or an error object)
 // fails this check even though the shell pipeline reports this script's status.
-const REQUIRED = ["LICENSE", "README.md", "index.ts", "package.json"];
+const REQUIRED = ["LICENSE", "README.md", "index.ts", "package.json", "src/scope-query.ts"];
 const allowed = (path) => REQUIRED.includes(path) || /^src\/(?:[\w.-]+\/)*[\w.-]+\.ts$/.test(path);
 
 const fail = (message) => {

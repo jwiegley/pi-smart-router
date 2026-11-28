@@ -34,6 +34,7 @@ import type { LocalPolicy } from "./local.ts";
 import { isScope } from "./roster.ts";
 import type { Scope } from "./roster.ts";
 import type { Recovery, RecoveryRequest } from "./recovery.ts";
+import type { ScopeState } from "./scope.ts";
 
 /** What the slot asks of a router instance. Instances of every load of this module answer it. */
 export interface OwnerRouter {
@@ -47,6 +48,8 @@ export interface OwnerRouter {
   activeRoute(id: VirtualId): ActiveRoute | undefined;
   /** Optional recovery boundary, absent on older loaded copies of the router. */
   recoverOwned?(id: VirtualId, request: RecoveryRequest, ctx: ExtensionContext): Recovery | undefined;
+  /** The owner's current scope; absent on older loaded copies of the router. */
+  scopeForSession?(ctx: ExtensionContext): ScopeState;
 }
 
 export interface Owner {
