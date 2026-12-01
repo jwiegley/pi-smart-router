@@ -87,6 +87,8 @@ export interface Slot {
   readonly handoffs: Map<string, unknown>;
   /** Scopes handed to the session a fork or /new creates, keyed by its session file; made on first use. */
   scopeHandoffs?: Map<string, unknown>;
+  /** Failed initial scope writes, by session ID. A reload must not turn one into an implicit personal default. */
+  unverifiedLaunches?: Set<string>;
   /** What the last valid roster loaded in the process said of the scope (RosterMemory): its work directories and default; made at the first valid load, and checked by shape when read. */
   lastRoster?: unknown;
   /** The pi-cache-optimizer adapter and its registration, while any owner is live. */
@@ -105,6 +107,7 @@ function isSlot(value: unknown): value is Slot {
     (value.recoveryOwners === undefined || value.recoveryOwners instanceof WeakMap) &&
     value.handoffs instanceof Map &&
     (value.scopeHandoffs === undefined || value.scopeHandoffs instanceof Map) &&
+    (value.unverifiedLaunches === undefined || value.unverifiedLaunches instanceof Set) &&
     isRecord(env) &&
     typeof env.on === "boolean" &&
     (env.work === undefined || typeof env.work === "boolean") &&

@@ -93,8 +93,8 @@ import { activeEntries, afterFailure, boundedHistory, HISTORY_LIMIT, newRecord, 
 import type { BoundedHistory, Failover, LastInput, RouteInput, SessionRecord } from "./route.ts";
 import { autoRoles, parseRef, roleOf, rosterFile, SCOPES, scopeSection, servesScope } from "./roster.ts";
 import type { Roster, RosterV2, Scope } from "./roster.ts";
-import { BUILT_IN_DEFAULT, fromHostDefault, readScope, scopeEntry, workDirectoryOf } from "./scope.ts";
-import type { HostDefault, ScopeEntryData, ScopeState, WorkDirectories } from "./scope.ts";
+import { BUILT_IN_DEFAULT, freshForLaunch, fromHostDefault, readScope, scopeEntry, workDirectoryOf } from "./scope.ts";
+import type { HostDefault, LaunchScope, ScopeEntryData, ScopeState, WorkDirectories } from "./scope.ts";
 import { describeModel } from "./selection.ts";
 import { parseTag } from "./tags.ts";
 import type { Tagged } from "./tags.ts";
@@ -115,6 +115,8 @@ export interface RouterOptions {
   /** Pi's agent directory, asked afresh on every load. */
   readonly agentDir: () => string;
   readonly now: () => number;
+  /** Optional initial scope supplied by the embedding launcher, not by the selected model. */
+  readonly launchScope?: LaunchScope | undefined;
   /** Test seams for the file reader. */
   readonly uid?: number | undefined;
   readonly fs?: FileSystem | undefined;
@@ -406,7 +408,11 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
    */
   const scopeOf = (ctx: ExtensionContext): ScopeState => {
     const facts = rosterFacts();
-    return readScope(managerOf(ctx), scopeLatched(slot), workIn(ctx, facts), hostDefault(facts));
+    const state = readScope(managerOf(ctx), scopeLatched(slot), workIn(ctx, facts), hostDefault(facts));
+    if (slot.unverifiedLaunches?.size && (fromHostDefault(state) || (state.kind === "ok" && state.source === "directory")) && slot.unverifiedLaunches.has(ctx.sessionManager.getSessionId())) {
+      return { kind: "unreadable", reason: "the initial session scope could not be verified" };
+    }
+    return state;
   };
 
   /**
@@ -690,7 +696,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
   };
 
   /** Append a scope entry, and say whether it was recorded. */
-  const recordScope = (ctx: ExtensionContext, data: ScopeEntryData, recorded: string, failed: (reason: string) => string): void => {
+  const recordScope = (ctx: ExtensionContext, data: ScopeEntryData, recorded: string, failed: (reason: string) => string): string | undefined => {
     let failure: string | undefined;
     try {
       pi.appendEntry(SCOPE_ENTRY, data);
@@ -699,13 +705,39 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
     }
     if (failure === undefined) notify(ctx, recorded, "info");
     else notify(ctx, failed(failure), "error");
+    return failure;
   };
 
   /** A fork or /new records the scope it carries. */
-  const carryScope = (ctx: ExtensionContext): void => {
+  const carryScope = (ctx: ExtensionContext): boolean => {
     const file = ctx.sessionManager.getSessionFile();
     const scope = typeof file === "string" ? takeScopeHandoff(slot, file) : undefined;
-    if (scope !== undefined) recordScope(ctx, scopeEntry(scope, "carried", now()), scopeCarriedNotice(scope), (reason) => scopeCarryFailedNotice(scope, reason));
+    if (scope === undefined) return false;
+    const failure = recordScope(ctx, scopeEntry(scope, "carried", now()), scopeCarriedNotice(scope), (reason) => scopeCarryFailedNotice(scope, reason));
+    if (failure !== undefined && options.launchScope !== undefined) (slot.unverifiedLaunches ??= new Set()).add(ctx.sessionManager.getSessionId());
+    return true;
+  };
+
+  /** Seed only a new, unmarked root conversation. Old implicit work scopes never become personal. */
+  const recordLaunch = (ctx: ExtensionContext): void => {
+    const launch = options.launchScope;
+    if (launch === undefined) return;
+    const before = scopeOf(ctx);
+    if (!fromHostDefault(before) && !(before.kind === "ok" && before.source === "directory")) return;
+    if (launch === "personal-outside-work" && before.kind === "ok" && before.source === "directory") return;
+    const scope = launch === "personal-outside-work" ? "personal" : launch;
+    try {
+      if (!freshForLaunch(ctx.sessionManager)) return;
+      if (before.kind !== "ok") throw new Error(before.reason);
+      if (launch === "personal-outside-work" && !ctx.cwd.startsWith("/")) throw new Error("Pi cannot verify the working directory");
+      pi.appendEntry(SCOPE_ENTRY, scopeEntry(scope, "launch", now()));
+      const after = scopeOf(ctx);
+      if (after.kind !== "ok" || after.source !== "launch" || after.scope !== scope) throw new Error("the initial scope entry is not visible");
+    } catch (error) {
+      const reason = `the launcher's initial scope could not be verified: ${firstLine(error)}`;
+      (slot.unverifiedLaunches ??= new Set()).add(ctx.sessionManager.getSessionId());
+      notify(ctx, `pi-smart-router: ${reason}.`, "error");
+    }
   };
 
   /**
@@ -738,11 +770,12 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
    * The other direction is never taken here: smart-router/personal in a work session asks first
    * (selectPersonal), and refuses until the session is moved.
    */
-  const alignWork = (ctx: ExtensionContext, id: VirtualId | undefined = virtualIdOf(ctx.model)): void => {
+  const alignWork = (ctx: ExtensionContext, id: VirtualId | undefined = virtualIdOf(ctx.model), selected = false): void => {
     if (id !== "work" || personalOnlyLatched(slot)) return;
     const scope = scopeOf(ctx);
-    if (scope.kind === "ok" && scope.scope === "work" && !fromHostDefault(scope)) return;
     const record = recordOf(ctx.sessionManager.getSessionId());
+    if (!selected && ((scope.kind === "ok" && scope.source === "launch") || (scope.kind === "unreadable" && slot.unverifiedLaunches?.has(ctx.sessionManager.getSessionId())))) return;
+    if (scope.kind === "ok" && scope.scope === "work" && !fromHostDefault(scope)) return;
     if (record.workTried) return;
     record.workTried = true;
     recordScope(ctx, scopeEntry("work", "command", now()), scopeSelectedNotice(), scopeSelectFailedNotice);
@@ -751,16 +784,17 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
   // The restored selection is left as it is. The scope a fork or /new carries is recorded first,
   // and the scope the work directories give is recorded as soon as the roster is read. Each step
   // reports its own failure and lets the rest run.
-  const start = (ctx: ExtensionContext): void => {
+  const start = (ctx: ExtensionContext, reason: string): void => {
     const { sessionManager } = ctx;
     const sessionId = sessionManager.getSessionId();
     if (self !== undefined) leave(slot, self);
     self = { router: api, ctx, sessionId, hash: sessionHash(sessionId) };
     join(slot, self);
     const step = <T>(run: () => T): T | undefined => guarded("session_start", ctx, run);
-    step(() => carryScope(ctx));
+    const carried = step(() => carryScope(ctx));
     step(() => registerAdapter(slot));
     const state = step(refreshFiles);
+    if (carried === false && (reason === "startup" || reason === "new")) step(() => recordLaunch(ctx));
     step(() => recordDirectory(ctx));
     step(() => alignWork(ctx));
     if (state !== undefined) {
@@ -1382,7 +1416,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
     },
 
     wire(target) {
-      target.on("session_start", (_event, ctx) => guarded("session_start", ctx, () => start(ctx)));
+      target.on("session_start", (event, ctx) => guarded("session_start", ctx, () => start(ctx, event.reason)));
       target.on("input", async (event, ctx) => {
         // The tag first: whatever fails after this, the model never sees it, and a message that is
         // only a tag is never sent.
@@ -1451,7 +1485,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
         try {
           const id = virtualIdOf(event.model);
           recordOf(ctx.sessionManager.getSessionId()).workTried = false;
-          if (id === "work") alignWork(ctx, id);
+          if (id === "work") alignWork(ctx, id, event.source === "set");
           else if (id === "personal" && event.source === "set") {
             const answer = await selectPersonal(commandHost, ctx);
             if (answer !== undefined) notify(ctx, answer.text, answer.type);

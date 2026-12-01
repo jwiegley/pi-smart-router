@@ -1759,6 +1759,16 @@ account bindings. The first rule that applies decides it:
    stay where it is needs an entry: `/smart-router scope work` or `personal`, or the selection of
    `smart-router/work`, which records work scope even where the default already gives it.
 
+**Fresh launches.** A trusted host may supply an initial scope through `installForLaunch`.
+The router records it as a `launch` entry before the first prompt. It accepts an empty root
+session, including Pi's initial model and thinking-level entries, but not a prior conversation
+or an inactive branch. An existing entry or the work latch still takes precedence. Neither
+resuming a session nor moving it to another group changes its scope.
+
+The host supplies `personal` or `work` when a launch group decides the scope, or
+`personal-outside-work` for a standalone launch that should honor the roster's work directories.
+A restored model does not override a launch entry. Without a launch policy, the four rules above
+are unchanged.
 `PI_SMART_ROUTER_PERSONAL_ONLY=1` is a separate process-lifetime restriction; the alternative
 `PI_SMART_ROUTER_SCOPE=personal-only` has the same effect. It does not rewrite a session's scope:
 the router refuses both virtual models when the scope is work or cannot be read, asks no Jev, and
@@ -1819,6 +1829,8 @@ decides which accounts its content may reach. The selection never does.
   session restored on `smart-router/work` records there too. It records once, and not at all in a
   session the latch, an entry or a work directory already puts in work scope. `smart-router/auto`
   records nothing on such a host.
+- A personal `launch` entry is not converted to work by a preselected model. An explicit
+  selection of `smart-router/work` or the scope command can still move the session.
 - **The question is asked only when you select the model by hand**, with `/model`. A selection Pi
   restores with a session, or reaches by cycling, asks nothing: `smart-router/personal` refuses the
   work session until you run `/smart-router scope personal` or select another model.
@@ -2076,7 +2088,7 @@ next answer. A replay can therefore raise the deep-session floor where the route
 |---|---|
 | `/smart-router` or `/smart-router status` | The roster's path and state; the selection and its thinking level; the session's scope and what set it, under a version 2 roster or whenever `smart-router/auto` refuses the scope; every role's models on this host with `ok` or the reason they cannot route, and catalog prices; the accounts cooling and the local models held as unreachable; account bindings, checked in the session's scope, and auth sources; a version 1 roster's routing table and fallbacks, or a version 2 roster's levels and fallback chain in each scope, its classifier and the source of each of Jev's prompts; the last decision, and whether it went to a fallback chain's model; the terms of the run that decision belongs to, kept from that run's choice however many requests it has made: a planned run's demand with every guard that applied, or a run without a prompt's need and level, and each candidate's expected cost, or why the cost was unknown; none for a tagged run or while a model picked by hand is selected ([The footer and status](#the-footer-and-status)); the thinking effort the latest request carried and why ([Thinking effort](#thinking-effort)); what can still leave the machine, a model picked by hand first and then the classifier when `smart-router/auto` may ask it; and a warning for any fallback that would move a run onto Codex's API from another one. |
 | `/smart-router history [n]` | The last `n` routing decisions (10 by default, at most 50), with reason codes, and on a version 2 run's first request its level's words: its scope, the level it needs, the model that took it, what decided the level and what the cost rule compared. Model ids and codes only, never prompt text. |
-| `/smart-router scope [work\|personal\|local\|status]` | The session's scope and what set it: `latch`, `entry`, `directory`, `roster-default` (the roster's `defaultScope`) or `default` (personal, for a roster without one). `work` records work scope at once; `personal` asks first in work scope, and is refused under `PI_SMART_ROUTER_SCOPE=work`; `local` selects `smart-router/local` and records no scope. Each selects its scope's model when one of the router's own models is selected, and leaves a model picked by hand selected ([The scope's own models](#the-scopes-own-models)). |
+| `/smart-router scope [work\|personal\|local\|status]` | The session's scope and what set it: `latch`, `entry`, `launch`, `directory`, `roster-default` (the roster's `defaultScope`) or `default` (personal, for a roster without one). `work` records work scope at once; `personal` asks first in work scope, and is refused under `PI_SMART_ROUTER_SCOPE=work`; `local` selects `smart-router/local` and records no scope. Each selects its scope's model when one of the router's own models is selected, and leaves a model picked by hand selected ([The scope's own models](#the-scopes-own-models)). |
 | `/smart-router prefer [personal\|work\|local] [low\|medium\|high\|super] PROVIDER...` | Put those providers' models first in every tier of a scope, or in one tier, for this session; `reset` in place of the providers returns to the roster's order ([The provider order](#the-provider-order)). It writes no file and no entry. |
 | `/smart-router tiers` | Each scope the roster has, its tiers, and each tier's own models, local fallback and fallback chain, in the order this session tries them. It reads the roster alone; `status` adds what each model can do on this host. |
 | `/smart-router was low\|medium\|high\|super` | Record that the run in flight, when it holds a level, or else the run of the latest record, should have gone to that level. Nothing is sent again. |
