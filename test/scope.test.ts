@@ -950,6 +950,95 @@ describe("the host's default scope (rule 4)", () => {
     return JSON.stringify(roster);
   };
 
+  const launch = (scope: "personal" | "work" | "personal-outside-work"): NonNullable<LoadOptions["build"]> =>
+    (pi, options) => createRouter(pi, { ...options, launchScope: scope });
+
+  test("the fix launch: same model and first prompt, different initial scope; the refusal precedes even classification", async (t) => {
+    const roster = JSON.parse(withDefault("work"));
+    const jev = "typesafe/jev-1.14";
+    roster.classifier = { models: { personal: "openrouter-j/" + jev, work: "openrouter-p/" + jev } };
+    const dir = agentDir(t, { roster: JSON.stringify(roster) });
+    for (const initial of [undefined, "personal", "work"] as const) {
+      const runtime = new FakeRuntime(workCatalog());
+      runtime.addClassifier("openrouter-j/" + jev);
+      runtime.addClassifier("openrouter-p/" + jev);
+      const loaded = await start({
+        dir, cwd: "/Users/johnw/src/ledger/fix-3381", select: "personal", runtime,
+        ...(initial === undefined ? {} : { build: launch(initial) }),
+        // Pi's SDK records both before its startup event, including for a new --continue directory.
+        setup: (s) => s.entries.push({ type: "model_change" }, { type: "thinking_level_change" }),
+      });
+      const text = "fix the ledger calculation";
+      await loaded.host.emit("input", { text, source: "interactive" });
+      await loaded.host.emit("before_agent_start", { prompt: text });
+      const first = () => routed(runtime.route("personal", request("user", { signal: loaded.session.startRun() })));
+      if (initial === "personal") {
+        assert.equal(first(), DEEPSEEK);
+        assert.deepEqual(runtime.classifyCalls.map(c => c.model.provider), ["openrouter-j"]);
+        assert.deepEqual(scopeOf(loaded), { kind: "ok", scope: "personal", source: "launch" });
+      } else {
+        assert.throws(first, /this session is in work scope.*Nothing was sent/);
+        assert.equal(runtime.classifyCalls.length, 0);
+      }
+      assert.equal(loaded.session.dialogs.length, 0);
+    }
+  });
+
+  test("a verified group wins over directory, standalone honors it, and neither outranks a recorded scope or work latch", async (t) => {
+    const dir = agentDir(t, { roster: withDefault("work") });
+    for (const [seed, cwd, expected] of [
+      ["personal", APP, "personal"], ["personal-outside-work", APP, "work"],
+      ["personal-outside-work", ACME_APP, "personal"], ["work", ACME_APP, "work"],
+    ] as const) {
+      const state = await begin({ dir, cwd, build: launch(seed) });
+      assert.deepEqual(scopeOf(state), { kind: "ok", scope: expected, source: seed === "personal-outside-work" && cwd === APP ? "entry" : "launch" });
+      assert.equal(scopeEntries(state).length, 1);
+    }
+    const marked = await begin({ dir, build: launch("personal"), setup: recorded("work") });
+    assert.deepEqual(scopeOf(marked), OK_WORK_ENTRY);
+    assert.equal(scopeEntries(marked).length, 1);
+    await withScope("work", async () => {
+      const latched = await begin({ dir, build: launch("personal") });
+      assert.deepEqual(scopeOf(latched), OK_WORK_LATCH);
+      assert.deepEqual(scopeEntries(latched), []);
+    });
+  });
+
+  test("group policy does not reclassify previous content, an inactive branch, forks, reloads or resumes", async (t) => {
+    const dir = agentDir(t, { roster: withDefault("work") });
+    for (const reason of ["resume", "fork", "reload"]) {
+      const old = await begin({ dir, build: launch("personal") }, reason);
+      assert.deepEqual(scopeEntries(old), [], reason);
+    }
+    for (const offBranch of [true, false]) {
+      const old = await begin({ dir, build: launch("personal"), setup: s => {
+        s.entries.push({ type: "message", id: "old", message: { role: "user", content: "synthetic work" } });
+        if (offBranch) s.offBranch.add("old");
+      } });
+      assert.deepEqual(scopeEntries(old), []);
+      assert.throws(() => old.runtime.route("personal", request("direct")), /this session is in work scope/);
+      assert.equal(old.session.wholeHistoryReads, 0);
+    }
+  });
+
+  test("a failed work-scope write never sends via the host's personal fallback", async (t) => {
+    const dir = agentDir(t, { roster: withDefault("personal") });
+    const s = await begin({ dir, build: launch("work"),
+      before: host => { host.api.appendEntry = () => { throw new Error("write refused"); }; },
+    });
+    assert.match(messages(s).join("\n"), /write refused/);
+    assert.throws(() => s.runtime.route("personal", request("direct")), /initial session scope could not be verified.*Nothing was sent/);
+    assert.throws(() => s.runtime.route("auto", request("direct")), /Nothing was sent/);
+    assert.equal(s.runtime.classifyCalls.length, 0);
+    const reloaded = await begin({ dir, id: s.session.id, build: launch("work") }, "reload");
+    assert.throws(() => reloaded.runtime.route("personal", request("direct")), /initial session scope could not be verified/);
+  });
+  test("an inherited work model cannot undo a personal launch at startup or the first input", async (t) => {
+    const old = await start({ dir: agentDir(t, { roster: withDefault("work") }), select: "work", build: launch("personal") });
+    await old.host.emit("input", { text: "hello", source: "interactive" });
+    assert.deepEqual(scopeOf(old), { kind: "ok", scope: "personal", source: "launch" });
+    assert.throws(() => old.runtime.route("work", request("direct")), /this session is in personal scope/);
+  });
   /** Rewrite the roster with a later modification time, so the next load reads it. */
   const rewrite = (dir: string, text: string): void => {
     const path = join(dir, "smart-router.json");

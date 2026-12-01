@@ -23,7 +23,7 @@ import type { Recovery, RecoveryRequest } from "./src/recovery.ts";
 export type BuildRouter = (pi: ExtensionAPI, options: RouterOptions) => Router;
 
 /** The factory's body, with the router builder replaceable for the lifecycle tests. */
-export function install(pi: ExtensionAPI, build: BuildRouter = createRouter): void {
+export function install(pi: ExtensionAPI, build: BuildRouter = createRouter, launchScope?: RouterOptions["launchScope"]): void {
   let router: Router | undefined;
   let failure = "it did not finish loading";
   const define = (id: VirtualId, limits: Limits): ExtensionVirtualModel & { recover(request: RecoveryRequest): Recovery | undefined } => ({
@@ -46,7 +46,7 @@ export function install(pi: ExtensionAPI, build: BuildRouter = createRouter): vo
     for (const id of VIRTUAL_IDS) register(id, DEFAULT_LIMITS);
     const slot = processSlot();
     latchEnvScope(slot, process.env[ENV_SCOPE], process.env[ENV_PERSONAL_ONLY]);
-    router = build(pi, { slot, register, agentDir: getAgentDir, now: Date.now });
+    router = build(pi, { slot, register, launchScope, agentDir: getAgentDir, now: Date.now });
     router.wire(pi);
   } catch (error) {
     router = undefined;
@@ -59,6 +59,12 @@ export function install(pi: ExtensionAPI, build: BuildRouter = createRouter): vo
       // The refusing models still say why; a factory that throws would lose them.
     }
   }
+}
+
+/** Managed launchers may initialize a new conversation without changing the host's fallback for old ones. */
+export function installForLaunch(pi: ExtensionAPI, scope: NonNullable<RouterOptions["launchScope"]>): void {
+  if (scope !== "work" && scope !== "personal" && scope !== "personal-outside-work") throw new Error("invalid initial session scope");
+  install(pi, createRouter, scope);
 }
 
 export default function smartRouter(pi: ExtensionAPI): void {

@@ -9,6 +9,8 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
 
 ### Added
 
+- **Initial session scope.** A trusted launcher can initialize the scope before the first prompt,
+  without reclassifying a restored conversation or changing the roster default.
 - **Per-session scope query.** `src/scope-query.ts` exports `sessionScope(ctx)` for an extension
   sharing the Pi process. It reads the unique live router owner for that session and returns its
   current scope or `unreadable`; it never substitutes personal when the owner cannot be identified.

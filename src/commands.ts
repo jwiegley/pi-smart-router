@@ -122,6 +122,7 @@ const TO_PERSONAL = "Move it to personal scope (any earlier turns are work conte
 const SOURCE_WORDS: Readonly<Record<ScopeSource, string>> = {
   latch: "latch",
   entry: "entry",
+  launch: "launch",
   directory: "directory",
   default: "default",
   "roster-default": "roster-default: this host's defaultScope in the roster",

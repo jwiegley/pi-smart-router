@@ -284,6 +284,8 @@ export class FakeSession {
     const manager: Record<string, unknown> = {
       getSessionId: () => session.id,
       getSessionFile: () => session.file,
+      getHeader: () => ({ type: "session", id: session.id }),
+      getEntryCount: () => session.entries.length,
       getEntries: whole("getEntries"),
       getBranch: whole("getBranch"),
     };

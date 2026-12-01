@@ -42,14 +42,17 @@ import type { Scope } from "./roster.ts";
 export interface ScopeEntryData {
   readonly v: 1;
   readonly scope: Scope;
-  /** What recorded it: /smart-router scope, the roster's work directories, or a fork or /new. */
-  readonly by: "command" | "directory" | "carried";
+  /** How the session acquired its scope. A launch entry is written only for a fresh session. */
+  readonly by: "command" | "directory" | "carried" | "launch";
   /** When, in milliseconds since the epoch. */
   readonly at: number;
 }
 
 /** Which rule gave a readable scope: "default" is the built-in personal, "roster-default" the roster's defaultScope. */
-export type ScopeSource = "latch" | "entry" | "directory" | "default" | "roster-default";
+export type ScopeSource = "latch" | "entry" | "launch" | "directory" | "default" | "roster-default";
+
+/** A trusted launcher's instruction for a fresh session, never for a restored conversation. */
+export type LaunchScope = Scope | "personal-outside-work";
 
 export type ScopeState =
   | { readonly kind: "ok"; readonly scope: Scope; readonly source: ScopeSource }
@@ -99,7 +102,7 @@ export function fromHostDefault(state: ScopeState): boolean {
   return state.kind === "ok" ? state.source === "default" || state.source === "roster-default" : state.fromDefault === true;
 }
 
-const isRecorder = (value: unknown): value is ScopeEntryData["by"] => value === "command" || value === "directory" || value === "carried";
+const isRecorder = (value: unknown): value is ScopeEntryData["by"] => value === "command" || value === "directory" || value === "carried" || value === "launch";
 
 /** One entry, exactly as the router writes it; undefined for anything else. */
 export function parseScopeEntry(entry: unknown): ScopeEntryData | undefined {
@@ -132,7 +135,7 @@ export function readScope(sessionManager: unknown, latched: boolean, work: WorkD
   if (entry === undefined || entry === null) return work !== undefined && underDirectory(work.cwd, work.directories) ? BY_DIRECTORY : byDefault(host);
   const data = parseScopeEntry(entry);
   if (data === undefined) return { kind: "unreadable", reason: `the latest ${SCOPE_ENTRY} entry is not one the router wrote` };
-  return { kind: "ok", scope: data.scope, source: "entry" };
+  return { kind: "ok", scope: data.scope, source: data.by === "launch" ? "launch" : "entry" };
 }
 
 /** The data of an entry that records a scope. */
@@ -140,6 +143,21 @@ export function scopeEntry(scope: Scope, by: ScopeEntryData["by"], at: number): 
   return { v: 1, scope, by, at };
 }
 
+/** Pi may have written its initial model and thinking level before session_start. Count ALL
+ * entries first: an empty active branch alone does not prove there is no earlier conversation. */
+export function freshForLaunch(manager: unknown): boolean {
+  if (!isRecord(manager) || typeof manager.getHeader !== "function" || typeof manager.getEntryCount !== "function") throw new Error("Pi cannot verify initial session history");
+  const header: unknown = manager.getHeader();
+  if (!isRecord(header) || header.type !== "session") throw new Error("Pi cannot verify the session header");
+  if (header.parentSession !== undefined) return false;
+  const count: unknown = manager.getEntryCount();
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new Error("Pi cannot verify the session entry count");
+  if (count > 2) return false;
+  const view = boundedHistory(manager);
+  if (!view) throw new Error("Pi has no bounded session history");
+  const entries = view.getRecentActiveEntries({ limit: 2 });
+  return entries.length === count && entries.every((entry) => isRecord(entry) && (entry.type === "model_change" || entry.type === "thinking_level_change"));
+}
 function withoutTrailingSlashes(path: string): string {
   let end = path.length;
   while (end > 0 && path[end - 1] === "/") end -= 1;
