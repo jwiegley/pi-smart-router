@@ -23,7 +23,8 @@ A Pi extension can emit `pi-smart-router:session-tiers:v1` on `pi.events` with
 `{sessionManager: ctx.sessionManager, reply}`. The matching live router calls
 `reply` synchronously with `{scope, tiers: {low, medium, high, super}}`.
 Each list contains the eligible physical `provider/model-id` strings of that
-tier’s own role, in session order. Models from fallback roles do not belong
+tier’s own role, in routing order. A temporary hold moves a model behind the
+unheld candidates. It does not exclude that model. Fallback roles do not belong
 to the tier. The query neither selects a model nor sends a prompt.
 
 A caller must receive exactly one defined reply. No listener, an unreadable

@@ -1,7 +1,7 @@
 // The read-only session tier query. Only model identities leave the router.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "./files.ts";
-import { resolveCandidate } from "./resolve.ts";
+import { pickInRole } from "./decide.ts";
 import type { ResolveContext } from "./resolve.ts";
 import { assertSafe } from "./route.ts";
 import { scopeSection } from "./roster.ts";
@@ -17,12 +17,13 @@ export function tierSnapshot(rc: ResolveContext): TierSnapshot | undefined {
   if (!section) return undefined;
   const members = (tier: Tier): string[] => {
     const role = section.levels[tier].role;
-    return (rc.roster.roles.find((r) => r.name === role)?.models ?? []).filter((ref) => {
-      const candidate = resolveCandidate(ref, rc);
-      if (!candidate.ok) return false;
-      assertSafe(rc.virtualId, rc, { role, ref, model: candidate.model, code: "tier-query" });
-      return true;
-    });
+    const chosen = new Set<string>();
+    for (;;) {
+      const next = pickInRole(rc, role, { skipped: chosen, fallback: false, code: "tier-query" });
+      if (!next.ok) return [...chosen];
+      assertSafe(rc.virtualId, rc, next.choice);
+      chosen.add(next.choice.ref);
+    }
   };
   return { scope: rc.scope, tiers: { low: members("low"), medium: members("medium"), high: members("high"), super: members("super") } };
 }
