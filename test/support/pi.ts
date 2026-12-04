@@ -18,7 +18,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 import type { Api, AssistantMessage, ClassifierApi, ClassifierContext, ClassifierModel, ClassifierResult, Model, ModelThinkingLevel, Usage } from "@earendil-works/pi-ai";
-import { ExtensionSelectorComponent, initTheme } from "@earendil-works/pi-coding-agent";
+import { createEventBus, ExtensionSelectorComponent, initTheme } from "@earendil-works/pi-coding-agent";
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
@@ -446,6 +446,7 @@ export class FakeHost {
     this.session = session;
     const host = this;
     this.api = {
+      events: createEventBus(),
       on(event: string, handler: Handler) {
         host.calls.push(`on:${event}`);
         host.handlers.set(event, [...(host.handlers.get(event) ?? []), handler]);

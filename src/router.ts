@@ -98,6 +98,7 @@ import type { HostDefault, LaunchScope, ScopeEntryData, ScopeState, WorkDirector
 import { describeModel } from "./selection.ts";
 import { parseTag } from "./tags.ts";
 import type { Tagged } from "./tags.ts";
+import { listenForTiers, tierSnapshot } from "./tier-query.ts";
 import { TIERS } from "./tiers.ts";
 import type { Tier } from "./tiers.ts";
 
@@ -308,6 +309,7 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
   const reported = new Set<string>();
   let limits = ALL_DEFAULT;
   let self: Owner | undefined;
+  let stopTierQuery: (() => void) | undefined;
   /** The latest valid roster this instance loaded, whose work directories and default scope the slot keeps. */
   let lastLoaded: Roster | undefined;
   /** How many idle inputs this instance has seen: each one's token. */
@@ -793,6 +795,16 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
     const step = <T>(run: () => T): T | undefined => guarded("session_start", ctx, run);
     const carried = step(() => carryScope(ctx));
     step(() => registerAdapter(slot));
+    stopTierQuery?.();
+    stopTierQuery = listenForTiers(pi.events, sessionManager, () => {
+      if (!self || !isLiveOwner(slot, self) || self.sessionId !== sessionManager.getSessionId()) return undefined;
+      const owners = [...slot.owners].filter((o) => isLiveOwner(slot, o) && o.ctx.sessionManager === sessionManager);
+      if (owners.length !== 1 || owners[0] !== self) return undefined;
+      const state = loaded(roster.current());
+      if (state.kind !== "ok" || refusalFor("auto", state.value, ctx) !== undefined) return undefined;
+      const scope = scopeOf(ctx);
+      return scope.kind === "ok" ? tierSnapshot(contextFor(ctx, state.value, scope.scope)) : undefined;
+    });
     const state = step(refreshFiles);
     if (carried === false && (reason === "startup" || reason === "new")) step(() => recordLaunch(ctx));
     step(() => recordDirectory(ctx));
@@ -1244,6 +1256,8 @@ export function createRouter(pi: ExtensionAPI, options: RouterOptions): Router {
       // The scope goes with a fork or /new into the session it creates, keyed by that session's file.
       leaveScope(event, ctx);
     } finally {
+      stopTierQuery?.();
+      stopTierQuery = undefined;
       records.clear();
       // pi-cache-optimizer's adapter serves every owner in the process; the last one to leave removes it.
       if (self !== undefined && leave(slot, self)) unregisterAdapter(slot);
