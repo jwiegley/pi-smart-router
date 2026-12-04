@@ -5,11 +5,27 @@ import { SCOPE_ENTRY } from "../src/constants.ts";
 import { processSlot } from "../src/owners.ts";
 import { sessionScope } from "../src/scope-query.ts";
 import { scopeEntry } from "../src/scope.ts";
-import { NOW } from "./support/catalog.ts";
+import { Holds } from "../src/resolve.ts";
+import { tierSnapshot } from "../src/tier-query.ts";
+import { ASTRA, KIMI, NOW, heraCatalog, heraContext, rosterFixtureV2 } from "./support/catalog.ts";
 import { agentDir, FakeRuntime, load, resetSlot, start } from "./support/pi.ts";
 
 beforeEach(resetSlot);
 afterEach(resetSlot);
+
+test("tiers prefer unheld models but still serve a held model rather than refuse its role", () => {
+  const holds = new Holds();
+  const catalog = heraCatalog();
+  const roster = rosterFixtureV2("roster-hera-v2.json");
+  const members = () => tierSnapshot(heraContext({ roster, catalog, holds }))?.tiers.super;
+  assert.deepEqual(members(), [ASTRA, KIMI]);
+  holds.hold(ASTRA, NOW, NOW, 1);
+  assert.deepEqual(members(), [KIMI, ASTRA]);
+  holds.hold(KIMI, NOW, NOW, 1);
+  assert.deepEqual(members(), [ASTRA, KIMI]);
+  catalog.unavailable.add(ASTRA);
+  assert.deepEqual(members(), [KIMI]);
+});
 
 describe("the scope query", () => {
   test("follows the owner's live scope changes without reading whole history", async (t) => {
