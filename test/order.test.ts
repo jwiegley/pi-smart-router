@@ -168,6 +168,28 @@ async function withEnv(value: string, body: () => Promise<void>): Promise<void> 
 const modelsIn = (roster: RosterV2, name: string): readonly string[] => roster.roles.find((role) => role.name === name)!.models;
 const sorted = (items: readonly string[]): string[] => [...items].sort();
 
+test("the live tier query follows scope, session order and availability, without fallback roles", async (t) => {
+  const loaded = await open(t);
+  const query = (sessionManager: unknown) => {
+    const replies: Array<import("../src/tier-query.ts").TierSnapshot | undefined> = [];
+    loaded.host.api.events.emit("pi-smart-router:session-tiers:v1", { sessionManager, reply: (s: typeof replies[number]) => replies.push(s) });
+    return replies;
+  };
+  const manager = loaded.session.ctx.sessionManager;
+  assert.deepEqual(query({}), []);
+  assert.deepEqual(query(manager)[0]?.tiers.low, [`${CODEX}/low`, `${CLAUDE}/low`, "openrouter/vendor/low"]);
+  await say(loaded, "prefer high claude");
+  loaded.runtime.catalog.unavailable.add(`${CODEX}/high`);
+  assert.deepEqual(query(manager)[0]?.tiers.high, [`${CLAUDE}/high`, "openrouter/vendor/high"]);
+  await say(loaded, "scope work");
+  assert.equal(query(manager)[0]?.scope, "work");
+  assert.deepEqual(query(manager)[0]?.tiers.super, [`${WORK_CODEX}/super`, `${WORK_CLAUDE}/super`]);
+  loaded.session.appendCustom(SCOPE_ENTRY, { v: 99 });
+  assert.deepEqual(query(manager), [undefined]);
+  await loaded.host.emit("session_shutdown", { reason: "quit" });
+  assert.deepEqual(query(manager), []);
+});
+
 describe("the order, as a view over the roster", () => {
   test("reorder puts the listed providers first, in the listed order, and keeps every model", () => {
     const models = ["a/1", "b/1", "c/1", "a/2", "d/1"];

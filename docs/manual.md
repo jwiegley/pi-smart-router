@@ -17,6 +17,20 @@ a merge that keeps the port's tree, as earlier ones recorded v1.4.0 (`54bee53d`)
 port vendors or ports rule for rule did not change between the two releases, so the merge brought
 nothing into this code, and what v1.5.0 added is written here anew. It is not published to npm.
 
+## Read the current session’s tiers
+
+A Pi extension can emit `pi-smart-router:session-tiers:v1` on `pi.events` with
+`{sessionManager: ctx.sessionManager, reply}`. The matching live router calls
+`reply` synchronously with `{scope, tiers: {low, medium, high, super}}`.
+Each list contains the eligible physical `provider/model-id` strings of that
+tier’s own role, in session order. Models from fallback roles do not belong
+to the tier. The query neither selects a model nor sends a prompt.
+
+A caller must receive exactly one defined reply. No listener, an unreadable
+scope or roster, or ambiguous ownership grants no routes. The lists describe
+the instant of the query. A caller retaining a model across rounds should
+check its scope and eligibility again before sending.
+
 ## What it does
 
 The router registers two virtual models with Pi's `registerVirtualModel`. Pi asks the router before
