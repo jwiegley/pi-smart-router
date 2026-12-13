@@ -7,7 +7,13 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
 
 ## [Unreleased]
 
+## [1.5.0-jw.2] - 2026-12-13
+
 ### Added
+
+- **Per-session tier query.** A Pi extension can ask `pi-smart-router:session-tiers:v1` for the
+  eligible models in each tier of its own session, in routing order. The query excludes fallback
+  roles and sends no prompt.
 
 - **Initial session scope.** A trusted launcher can initialize the scope before the first prompt,
   without reclassifying a restored conversation or changing the roster default.
@@ -68,7 +74,8 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
   SUPER is silent; a configured but unusable SUPER gives one advisory with the reason and actual
   fallback. Scope and local restrictions still apply. Direct commands create goals without a model
   request; their continuations route normally.
-
+- If a Google adapter rejects the thinking level before producing any output, the router can
+  offer Pi another eligible model without cooling the first model for later runs.
 - A Claude subscription whose allocation for one model is spent answers 429 with "would exceed
   your account's rate limit". The router read that as a throttle, so each of Pi's retries went back
   to the same model until they ran out, and the run ended without trying the tier's next model.
@@ -1000,6 +1007,7 @@ directories, its ONNX models and its SQLite database are not read, and can be de
 - Tests run offline in an isolated root with a network and process tripwire, and the behaviour
   suite runs only in a sandbox.
 
+[1.5.0-jw.2]: https://github.com/jwiegley/pi-smart-router/compare/v1.5.0-jw.1...v1.5.0-jw.2
 [1.5.0-jw.1]: https://github.com/jwiegley/pi-smart-router/compare/v1.4.0-jw.6...v1.5.0-jw.1
 [1.4.0-jw.6]: https://github.com/jwiegley/pi-smart-router/compare/v1.4.0-jw.5...v1.4.0-jw.6
 [1.4.0-jw.3]: https://github.com/jwiegley/pi-smart-router/compare/v1.4.0-jw.2...v1.4.0-jw.3
