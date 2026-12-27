@@ -7,6 +7,15 @@ fork's releases on that base. Releases are signed tags; nothing is published to 
 
 ## [Unreleased]
 
+## [1.6.0-jw.1] - 2026-12-27
+
+### Changed
+
+- **Upstream v1.6.0.** Rebases the fork's commits onto upstream `a99503e8` and updates the
+  upstream README. Upstream's v1.5.1 model-scope fix and v1.6.0 fleet mapping and benchmark
+  changes address discovery and ranking that this fork replaces with explicit roster roles.
+  The vendored triage, typed questions and adaptive-reasoning policy did not change.
+
 ## [1.5.0-jw.2] - 2026-12-13
 
 ### Added
@@ -1007,6 +1016,7 @@ directories, its ONNX models and its SQLite database are not read, and can be de
 - Tests run offline in an isolated root with a network and process tripwire, and the behaviour
   suite runs only in a sandbox.
 
+[1.6.0-jw.1]: https://github.com/jwiegley/pi-smart-router/compare/v1.5.0-jw.2...v1.6.0-jw.1
 [1.5.0-jw.2]: https://github.com/jwiegley/pi-smart-router/compare/v1.5.0-jw.1...v1.5.0-jw.2
 [1.5.0-jw.1]: https://github.com/jwiegley/pi-smart-router/compare/v1.4.0-jw.6...v1.5.0-jw.1
 [1.4.0-jw.6]: https://github.com/jwiegley/pi-smart-router/compare/v1.4.0-jw.5...v1.4.0-jw.6

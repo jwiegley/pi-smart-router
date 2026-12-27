@@ -75,8 +75,8 @@ beettlle/pi-smart-router to the virtual models of Pi 1.5. `CLAUDE.md` is a link 
   (`src/decide.ts`), so the effort a request is sent at is the one its price assumed; a change of
   effort costs that model's whole prompt cache. A role's fixed `thinking` is never changed, and the
   roster's `adaptiveReasoning` section holds upstream's off switch, floor and ceiling.
-- `README.md` is upstream's README at the upstream release the fork has merged (v1.5.0,
-  `f22cbe9e`, since `1.5.0-jw.1`), byte for byte, plus
+- `README.md` is upstream's README at the upstream release the fork has incorporated (v1.6.0,
+  `a99503e8`), byte for byte, plus
   one section, "This fork", that says how the fork differs and ends at the heading "Upstream's
   README", as John asked on 2026-11-19. Keep that section short, and write nothing else into the
   README. The fork's documentation is `docs/manual.md`, whose rosters and redaction tables the

@@ -12,10 +12,11 @@ rewritten for the virtual models of Pi 1.5. It retains upstream's deterministic 
 low-intensity scoring and adaptive-reasoning policy, and carries what upstream v1.5.0 added, each
 part fitted to the four levels: [docs/upstream-1.5.0.md](upstream-1.5.0.md) says how.
 [CHANGELOG.md](../CHANGELOG.md) lists what was removed and why. The port started from upstream
-v1.3.0 (`f31b2304`). Version `1.5.0-jw.1` has upstream v1.5.0 (`f22cbe9e`) in its history through
-a merge that keeps the port's tree, as earlier ones recorded v1.4.0 (`54bee53d`): the files the
-port vendors or ports rule for rule did not change between the two releases, so the merge brought
-nothing into this code, and what v1.5.0 added is written here anew. It is not published to npm.
+v1.3.0 (`f31b2304`). The fork's commits are rebased onto upstream v1.6.0 (`a99503e8`). The
+files the port vendors or ports rule for rule did not change between v1.5.0 and v1.6.0. Upstream's
+v1.5.1 model-scope fix and v1.6.0 fleet mapping and benchmark changes apply to upstream's model
+discovery and ranking, which this fork replaces with explicit roster roles. The fork is not
+published to npm.
 
 ## Read the current session’s tiers
 
